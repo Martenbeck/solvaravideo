@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SOLVARA Holo-Connect</title>
+<style>
+  :root { --bg:#05110e; --mint:#7ee2a8; --holo:#6ff3ff; --text:#eaf5ef; --muted:#8fb3a6; }
+  * { box-sizing:border-box; }
+  body { margin:0; height:100vh; overflow:hidden; background:var(--bg); color:var(--text); font-family:system-ui, sans-serif; }
+  .mono { font-family:ui-monospace, Menlo, Consolas, monospace; letter-spacing:.08em; }
+
+  /* Hintergrund: Lichtschein und bewegtes Gitter als "Boden" */
+  #bg { position:fixed; inset:0; background:radial-gradient(ellipse at 50% 35%, #0f3a30 0%, var(--bg) 65%); }
+  #bg::after { content:""; position:absolute; left:-50%; right:-50%; bottom:-5%; height:50%;
+    background-image:linear-gradient(rgba(126,226,168,.22) 1px, transparent 1px),
+                     linear-gradient(90deg, rgba(126,226,168,.22) 1px, transparent 1px);
+    background-size:60px 60px; transform:perspective(500px) rotateX(60deg); transform-origin:bottom;
+    -webkit-mask-image:linear-gradient(to top, #000, transparent); mask-image:linear-gradient(to top, #000, transparent);
+    animation:grid 3s linear infinite; }
+  @keyframes grid { to { background-position:0 60px; } }
+
+  /* Bildschirme: immer nur einer sichtbar */
+  .screen { position:fixed; inset:0; display:none; flex-direction:column; align-items:center; justify-content:center;
+    gap:18px; padding:24px; text-align:center; }
+  .screen.show { display:flex; animation:fade .5s ease; }
+  @keyframes fade { from { opacity:0; transform:scale(.98); } }
+
+  .brand { font-size:13px; color:var(--mint); }
+  h1 { margin:0; font-size:clamp(26px, 4vw, 42px); font-weight:700; }
+  p { margin:0; color:var(--muted); }
+  .options { display:flex; flex-direction:column; gap:10px; width:min(360px, 90vw); margin-top:12px; }
+  button { font:inherit; cursor:pointer; border-radius:999px; padding:13px 20px; color:var(--text);
+    background:rgba(126,226,168,.06); border:1px solid rgba(126,226,168,.35); transition:background .2s, border-color .2s; }
+  button:hover { background:rgba(126,226,168,.15); border-color:var(--mint); }
+  button.primary { background:var(--mint); color:var(--bg); border-color:var(--mint); font-weight:600; }
+  button.primary:hover { background:#9af0c0; }
+
+  /* Ladeanimation */
+  .loader { position:relative; width:150px; height:150px; }
+  .ring { position:absolute; inset:0; border-radius:50%; border:2px solid rgba(111,243,255,.12);
+    border-top-color:var(--holo); animation:spin 1.2s linear infinite; }
+  .ring.inner { inset:16px; border-color:rgba(126,226,168,.12); border-bottom-color:var(--mint); animation-duration:.8s; animation-direction:reverse; }
+  @keyframes spin { to { transform:rotate(360deg); } }
+  #pct { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font-size:20px; color:var(--holo); }
+  .bar { width:min(360px, 80vw); height:3px; background:rgba(111,243,255,.12); border-radius:2px; overflow:hidden; }
+  #bar { height:100%; width:0; background:linear-gradient(90deg, var(--mint), var(--holo)); }
+
+  /* Hologramm */
+  .hud { position:absolute; top:18px; left:22px; right:22px; display:flex; justify-content:space-between; font-size:12px; color:var(--holo); }
+  .live::before { content:"●"; color:#ff5a6a; margin-right:6px; animation:blink 1.4s infinite; }
+  @keyframes blink { 50% { opacity:.2; } }
+  .stage { position:relative; width:min(84vw, calc(58vh * 16 / 9)); }
+  .frame { position:relative; aspect-ratio:16/9; border-radius:14px; overflow:hidden; border:1px solid rgba(111,243,255,.5);
+    box-shadow:0 0 50px rgba(111,243,255,.35), inset 0 0 30px rgba(111,243,255,.25); animation:flicker 7s infinite; }
+  .frame video { width:100%; height:100%; object-fit:cover; display:block; filter:saturate(.85) contrast(1.05) brightness(1.05); }
+  .frame::before { content:""; position:absolute; inset:0; z-index:1; pointer-events:none;
+    background:repeating-linear-gradient(0deg, rgba(111,243,255,.07) 0 2px, transparent 2px 4px); }
+  .frame::after { content:""; position:absolute; inset:0; z-index:1; pointer-events:none; mix-blend-mode:screen;
+    background:linear-gradient(180deg, transparent 0%, rgba(111,243,255,.16) 50%, transparent 100%); background-size:100% 300%;
+    animation:sweep 4s linear infinite; }
+  @keyframes sweep { from { background-position:0 100%; } to { background-position:0 -200%; } }
+  @keyframes flicker { 0%, 91%, 94%, 100% { opacity:1; } 92% { opacity:.82; } 96% { opacity:.9; } }
+  .corner { position:absolute; width:26px; height:26px; border:2px solid var(--holo); z-index:2; }
+  .tl { top:-8px; left:-8px; border-right:0; border-bottom:0; }
+  .tr { top:-8px; right:-8px; border-left:0; border-bottom:0; }
+  .bl { bottom:-8px; left:-8px; border-right:0; border-top:0; }
+  .br { bottom:-8px; right:-8px; border-left:0; border-top:0; }
+  .tag { position:absolute; left:14px; bottom:12px; z-index:2; font-size:12px; padding:5px 10px; border-radius:6px;
+    background:rgba(5,17,14,.7); color:var(--text); }
+  .projector { width:min(84vw, calc(58vh * 16 / 9)); margin-top:-14px; }
+  .beam { height:34px; margin:0 18%; background:linear-gradient(to top, rgba(111,243,255,.35), transparent);
+    clip-path:polygon(12% 100%, 88% 100%, 100% 0, 0 0); }
+  .base { height:22px; margin:0 22%; border-radius:50%;
+    background:radial-gradient(ellipse, rgba(111,243,255,.9), rgba(111,243,255,.15) 60%, transparent 72%); }
+  #play { position:absolute; inset:0; margin:auto; z-index:3; width:84px; height:84px; padding:0; font-size:28px;
+    background:rgba(5,17,14,.75); border-color:var(--holo); }
+  .controls { display:flex; flex-wrap:wrap; justify-content:center; gap:10px; margin-top:6px; }
+  .controls button { padding:10px 16px; font-size:14px; }
+  .controls button.on { border-color:var(--holo); color:var(--holo); background:rgba(111,243,255,.1); }
+  .controls .end { border-color:#ff5a6a; color:#ff8a95; }
+
+  #toast { position:fixed; left:50%; bottom:28px; transform:translate(-50%, 20px); opacity:0; pointer-events:none;
+    padding:12px 18px; border-radius:10px; background:rgba(15,58,48,.95); border:1px solid var(--mint); font-size:14px;
+    transition:opacity .3s, transform .3s; z-index:10; max-width:90vw; }
+  #toast.show { opacity:1; transform:translate(-50%, 0); }
+</style>
+</head>
+<body>
+<div id="bg"></div>
+
+<!-- 1. Start: Verbindungsart wählen -->
+<section id="start" class="screen show">
+  <div class="brand mono">SOLVARA · HOLO-CONNECT</div>
+  <h1>Holo-Gespräch mit Philipp</h1>
+  <p>Digitaler Avatar aus unserem Recruiting-Team</p>
+  <div class="options">
+    <button class="primary" data-start="browser">Im Browser starten</button>
+    <button data-start="vr">🥽 Mit VR-Headset verbinden</button>
+    <button data-start="meta">🌐 Im Metaspace beitreten</button>
+    <button data-start="wallet">🔐 Mit EUDI-Wallet anmelden</button>
+  </div>
+</section>
+
+<!-- 2. Ladeanimation -->
+<section id="loading" class="screen">
+  <div class="loader"><div class="ring"></div><div class="ring inner"></div><div id="pct" class="mono">0 %</div></div>
+  <p id="step" class="mono"></p>
+  <div class="bar"><div id="bar"></div></div>
+</section>
+
+<!-- 3. Hologramm mit Video -->
+<section id="holo" class="screen">
+  <div class="hud mono"><span class="live">LIVE · HOLO-VERBINDUNG STABIL</span><span>LATENZ 4 MS · DE</span></div>
+  <div class="stage">
+    <div class="frame">
+      <video id="video" playsinline preload="auto"></video>
+      <div class="tag mono">PHILIPP · DIGITALER AVATAR</div>
+    </div>
+    <span class="corner tl"></span><span class="corner tr"></span><span class="corner bl"></span><span class="corner br"></span>
+    <button id="play" hidden>▶</button>
+  </div>
+  <div class="projector"><div class="beam"></div><div class="base"></div></div>
+  <div class="controls">
+    <button data-fake="mic">🎙 Mikrofon</button>
+    <button data-fake="cc">CC Untertitel</button>
+    <button data-fake="lang">🌐 Übersetzung</button>
+    <button data-fake="vr">🥽 In VR fortsetzen</button>
+    <button class="end" id="endBtn">Beenden</button>
+  </div>
+</section>
+
+<!-- 4. Ende -->
+<section id="end" class="screen">
+  <div class="brand mono">VERBINDUNG BEENDET</div>
+  <h1>Danke für dein Interesse!</h1>
+  <p>Philipp und das Team freuen sich auf deine Bewerbung.</p>
+  <div class="options">
+    <button class="primary" id="back">Zurück zur Website</button>
+    <button id="restart">Gespräch erneut starten</button>
+  </div>
+</section>
+
+<div id="toast"></div>
+
+<script>
+// Einstellungen
+var VIDEO_FILE = "philipp.mp4";   // Video im selben Ordner
+var BACK_URL = "";                // Adresse eurer Canva-Website, z. B. "https://solvara.my.canva.site/karriere"
+
+var $ = function (id) { return document.getElementById(id); };
+var video = $("video");
+video.src = VIDEO_FILE;
+
+// Genau einen Bildschirm anzeigen
+function show(id) {
+  document.querySelectorAll(".screen").forEach(function (s) { s.classList.toggle("show", s.id === id); });
+}
+
+// Kurze Hinweismeldung unten einblenden
+function toast(msg) {
+  var t = $("toast");
+  t.textContent = msg;
+  t.classList.add("show");
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(function () { t.classList.remove("show"); }, 2800);
+}
+
+// Browser erlauben Ton nur nach einem Klick: Video im Klick kurz stumm starten und wieder anhalten
+function unlockAudio() {
+  video.muted = true;
+  video.play().then(function () { video.pause(); video.currentTime = 0; video.muted = false; })
+              .catch(function () { video.muted = false; });
+}
+
+// Start-Buttons: alle führen zur Browser-Ansicht, die Fake-Optionen mit passender Meldung
+var START_MSG = {
+  vr: "Kein VR-Headset gefunden – Holo-Ansicht im Browser wird gestartet",
+  meta: "Metaspace-Raum ist gerade voll – Holo-Ansicht im Browser wird gestartet",
+  wallet: "Identität per Wallet bestätigt ✓"
+};
+document.querySelectorAll("[data-start]").forEach(function (b) {
+  b.onclick = function () {
+    unlockAudio();
+    if (START_MSG[b.dataset.start]) toast(START_MSG[b.dataset.start]);
+    load();
+  };
+});
+
+// Ladeanimation: 0–100 % in etwa 4,5 Sekunden, Statustext wechselt alle 25 %
+var STEPS = [
+  "Verbindung zu SOLVARA Holo-Connect wird aufgebaut …",
+  "Avatar von Philipp wird geladen …",
+  "Stimme und Mimik werden synchronisiert …",
+  "Holo-Projektion wird kalibriert …"
+];
+function load() {
+  show("loading");
+  var p = 0;
+  var timer = setInterval(function () {
+    p++;
+    $("pct").textContent = p + " %";
+    $("bar").style.width = p + "%";
+    $("step").textContent = STEPS[Math.min(STEPS.length - 1, Math.floor(p / 25))];
+    if (p >= 100) { clearInterval(timer); startHolo(); }
+  }, 45);
+}
+
+// Hologramm zeigen und Video starten; falls blockiert, Play-Knopf einblenden
+function startHolo() {
+  show("holo");
+  video.currentTime = 0;
+  video.play().catch(function () { $("play").hidden = false; });
+}
+$("play").onclick = function () { $("play").hidden = true; video.play(); };
+video.onended = function () { show("end"); };
+
+// Fake-Bedienelemente: an/aus mit Meldung
+var FAKE = {
+  mic:  ["Mikrofon an – Philipp hört dich", "Mikrofon aus"],
+  cc:   ["Untertitel eingeschaltet", "Untertitel ausgeschaltet"],
+  lang: ["Live-Übersetzung aktiv: 31 Sprachen verfügbar", "Live-Übersetzung aus"],
+  vr:   ["Kein VR-Headset gefunden – Gespräch läuft im Browser weiter", "Kein VR-Headset gefunden – Gespräch läuft im Browser weiter"]
+};
+document.querySelectorAll("[data-fake]").forEach(function (b) {
+  b.onclick = function () {
+    var on = b.classList.toggle("on");
+    toast(FAKE[b.dataset.fake][on ? 0 : 1]);
+  };
+});
+
+$("endBtn").onclick = function () { video.pause(); show("end"); };
+$("restart").onclick = function () { show("start"); };
+$("back").onclick = function () { if (BACK_URL) location.href = BACK_URL; else history.back(); };
+</script>
+</body>
+</html>
